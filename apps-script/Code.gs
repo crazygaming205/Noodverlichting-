@@ -1,12 +1,15 @@
 /**
  * Noodverlichting controle – backend voor de Google Sheet.
- * Plak dit volledige bestand in Extensies > Apps Script van je Google Sheet.
+ * Plak dit volledige bestand in een nieuw project op script.google.com
+ * (of via Extensies > Apps Script in de Google Sheet).
  *
  * PAS ALLEEN DEZE REGEL AAN: de pincode voor je ploeg.
  */
 const PIN = '1234';
 
 /* ---------- hieronder niets wijzigen ---------- */
+const SHEET_ID = '10ML4Sn-wKut4ZwIgRKOLl7yQIspHJ4rsQOq5Yrm31_M';
+const ss_ = () => SpreadsheetApp.openById(SHEET_ID);
 const TZ = 'Europe/Brussels';
 const L_HEAD = ['ID', 'Zone', 'Code', 'Plaats', 'Status', 'Laatste controle', 'Door', 'Opmerking', 'Foto', 'Tijdstempel'];
 const H_HEAD = ['Datum', 'Zone', 'Code', 'Status', 'Hersteld', 'Door', 'Opmerking', 'Foto', 'Lamp ID', 'Actie ID', 'Tijdstempel'];
@@ -33,7 +36,7 @@ const SEED_LAMPS = [
 ];
 
 function sheet_(name, head) {
-  const ss = SpreadsheetApp.getActive();
+  const ss = ss_();
   let sh = ss.getSheetByName(name);
   if (!sh) {
     sh = ss.insertSheet(name);
@@ -57,8 +60,8 @@ function setup_() {
       [fmt_(r[5]), r[1], r[2], r[4], '', r[6], r[7], '', r[0], 'seed-' + r[0], r[5]]);
     hs.getRange(2, 1, hist.length, H_HEAD.length).setValues(hist);
   }
-  const def = SpreadsheetApp.getActive().getSheetByName('Blad1') || SpreadsheetApp.getActive().getSheetByName('Sheet1');
-  if (def && def.getLastRow() === 0 && SpreadsheetApp.getActive().getSheets().length > 1) SpreadsheetApp.getActive().deleteSheet(def);
+  const def = ss_().getSheetByName('Blad1') || ss_().getSheetByName('Sheet1');
+  if (def && def.getLastRow() === 0 && ss_().getSheets().length > 1) ss_().deleteSheet(def);
   props.setProperty('ready', '1');
 }
 
