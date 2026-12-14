@@ -97,6 +97,7 @@ textarea{min-height:110px}
 #login input{background:#1d2125;border-color:#3a4249;color:#fff}
 #login button{background:#2fc56a;border-color:#2fc56a;color:#0d0f11}
 #lerr{color:#ff7a70;min-height:1.5em;font-size:14px}
+#lusers button{background:#1d2125;border-color:#3a4249;color:#fff;font-size:18px;min-height:52px}
 </style>
 </head>
 <body>
@@ -105,10 +106,12 @@ textarea{min-height:110px}
  <form id="lf">
   <span class="sign" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="#fff"><circle cx="14" cy="3.5" r="2"/><path d="M9 8l4-2 3 3 3 1-.6 1.6-3.6-1.2-1.4-1.3-1 3.4 2.8 2.6V21h-1.8v-4.6l-3-2.6-1.4 3.6L4 19l-.6-1.7 3.4-1 2.2-5.4-1.4.7-.8 2.4-1.7-.5L6.2 10z"/></svg></span>
   <h1>Noodverlichting</h1>
-  <p>Vul je naam en de pincode van de ploeg in.</p>
-  <input id="lname" placeholder="Jouw naam" autocomplete="name" required>
-  <input id="lpin" placeholder="Pincode" inputmode="numeric" autocomplete="off" required>
-  <button>Aanmelden</button>
+  <p id="lmsg">Vul de pincode van de ploeg in.</p>
+  <div id="lstep1" style="display:grid;gap:12px">
+   <input id="lpin" placeholder="Pincode" inputmode="numeric" autocomplete="off" required>
+   <button>Verder</button>
+  </div>
+  <div id="lusers" class="hide" style="display:grid;gap:10px"></div>
   <div id="lerr"></div>
  </form>
 </div>
@@ -250,10 +253,11 @@ async function undo(ids){
 async function api(method,body,params=''){
  const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),45000);
  try{
-  const r=method==='GET'?await fetch(API+'?pin='+encodeURIComponent(auth.pin)+params,{signal:ctl.signal})
-   :await fetch(API,{method:'POST',body:JSON.stringify({pin:auth.pin,...body}),signal:ctl.signal});
+  const r=method==='GET'?await fetch(API+'?pin='+encodeURIComponent(auth.pin)+'&user='+encodeURIComponent(auth.name||'')+params,{signal:ctl.signal})
+   :await fetch(API,{method:'POST',body:JSON.stringify({pin:auth.pin,user:auth.name,...body}),signal:ctl.signal});
   const j=await r.json();
   if(!j.ok&&j.error==='pin'){logout('Pincode is gewijzigd. Meld opnieuw aan.');throw new Error('pin')}
+  if(!j.ok&&j.error==='user'){logout('Je naam staat niet in de lijst. Kies je naam opnieuw.');throw new Error('user')}
   return j;
  }finally{clearTimeout(t)}
 }
@@ -285,16 +289,26 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)flush()});
 setInterval(flush,60000);
 
 /* ---------- login ---------- */
-function logout(msg){auth=null;ls.set('nv-auth',null);$('#login').classList.remove('hide');$('#lerr').textContent=msg||''}
+function logout(msg){auth=null;ls.set('nv-auth',null);$('#login').classList.remove('hide');$('#lstep1').classList.remove('hide');$('#lusers').classList.add('hide');$('#lmsg').textContent='Vul de pincode van de ploeg in.';$('#lerr').textContent=msg||''}
 $('#lf').addEventListener('submit',async e=>{
  e.preventDefault();const b=e.target.querySelector('button');
  if(!API){$('#lerr').textContent='De app is nog niet gekoppeld aan de Google Sheet (config.js).';return}
- auth={name:$('#lname').value.trim(),pin:$('#lpin').value.trim()};b.disabled=true;$('#lerr').textContent='Controleren…';
- try{const j=await api('GET');if(j.ok){ls.set('nv-auth',auth);$('#login').classList.add('hide');$('#lerr').textContent='';server={lamps:j.lamps,log:j.log,round:j.round};ls.set('nv-state',server);$('#who').textContent=auth.name;rebuild();flush()}else $('#lerr').textContent='Fout: '+j.error}
- catch(err){if(err.message!=='pin')$('#lerr').textContent='Geen verbinding. De eerste keer aanmelden moet online.';else $('#lerr').textContent='Verkeerde pincode.'}
+ const pin=$('#lpin').value.trim();b.disabled=true;$('#lerr').textContent='Controleren…';
+ try{
+  const r=await fetch(API+'?a=users&pin='+encodeURIComponent(pin));const j=await r.json();
+  if(!j.ok){$('#lerr').textContent=j.error==='pin'?'Verkeerde pincode.':'Fout: '+j.error}
+  else{$('#lerr').textContent='';$('#lstep1').classList.add('hide');$('#lmsg').textContent='Wie ben je?';
+   const box=$('#lusers');box.classList.remove('hide');box.innerHTML=j.users.map(u=>`<button type="button" data-u="${esc(u)}">${esc(u)}</button>`).join('');
+   box.querySelectorAll('button').forEach(x=>x.addEventListener('click',()=>login(x.dataset.u,pin)))}
+ }catch(err){$('#lerr').textContent='Geen verbinding. De eerste keer aanmelden moet online.'}
  b.disabled=false;
 });
-$('#who').addEventListener('click',()=>openDlg('Afmelden?',`Aangemeld als ${who()}. ${outbox.length?'Let op: er zijn nog '+outbox.length+' controles niet verstuurd. Die blijven bewaard.':''}`,{body:false,ok:'Afmelden'},async()=>{$('#lname').value=who();logout()}));
+async function login(name,pin){
+ auth={name,pin};$('#lerr').textContent='Aanmelden…';
+ try{const j=await api('GET');if(j.ok){ls.set('nv-auth',auth);$('#login').classList.add('hide');$('#lerr').textContent='';server={lamps:j.lamps,log:j.log,round:j.round};ls.set('nv-state',server);$('#who').textContent=auth.name;rebuild();flush()}}
+ catch(err){if(err.message!=='pin'&&err.message!=='user')$('#lerr').textContent='Geen verbinding.'}
+}
+$('#who').addEventListener('click',()=>openDlg('Afmelden?',`Aangemeld als ${who()}. ${outbox.length?'Let op: er zijn nog '+outbox.length+' controles niet verstuurd. Die blijven bewaard.':''}`,{body:false,ok:'Afmelden'},async()=>{logout()}));
 
 /* ---------- ui ---------- */
 function toast(t,ids){const e=$('#toast');e.textContent=t;

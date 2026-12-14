@@ -76,6 +76,17 @@ function folder_() {
   return f;
 }
 
+// Toegelaten gebruikers: tabblad "Gebruikers", kolom A (vanaf rij 2)
+function users_() {
+  const sh = sheet_('Gebruikers', ['Naam']);
+  if (sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map(r => String(r[0]).trim()).filter(Boolean);
+}
+function user_(name) {
+  const n = String(name || '').trim().toLowerCase();
+  return users_().find(u => u.toLowerCase() === n) || null;
+}
+
 function out_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
@@ -105,6 +116,8 @@ function doGet(e) {
     setup_();
     const p = e.parameter || {};
     if (String(p.pin) !== PIN) return out_({ ok: false, error: 'pin' });
+    if (p.a === 'users') return out_({ ok: true, users: users_() });
+    if (!user_(p.user)) return out_({ ok: false, error: 'user' });
     if (p.a === 'photo') {
       const f = DriveApp.getFileById(p.id);
       return out_({ ok: true, data: Utilities.base64Encode(f.getBlob().getBytes()), type: f.getMimeType() });
@@ -121,6 +134,9 @@ function doPost(e) {
     setup_();
     const b = JSON.parse(e.postData.contents);
     if (String(b.pin) !== PIN) return out_({ ok: false, error: 'pin' });
+    const who = user_(b.user);
+    if (!who) return out_({ ok: false, error: 'user' });
+    (b.ops || []).forEach(op => { if ('by' in op) op.by = who; });
     lock.waitLock(20000);
     const results = (b.ops || []).map(op => { try { return apply_(op); } catch (err) { return { id: op.opId, ok: false, error: String(err) }; } });
     SpreadsheetApp.flush();
