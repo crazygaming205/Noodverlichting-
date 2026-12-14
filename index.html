@@ -42,7 +42,8 @@ header h1{font-size:clamp(26px,6vw,40px)}
 .bar i{display:block;height:100%}
 #rnd{font-size:13px;color:#c4ccd2;padding-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 #rnd button{min-height:36px;background:#1d2125;border-color:#3a4249;color:#fff;font-size:14px}
-#sync{display:inline-flex;align-items:center;gap:6px}
+#sync{display:inline-flex;align-items:center;gap:6px;cursor:pointer;padding:6px 0}
+.busy{font:500 12px Inter;color:#c77d00;margin-left:6px}
 #sync i{width:9px;height:9px;border-radius:50%;background:#2fc56a;display:inline-block}
 #sync.wait i{background:#f5a623}#sync.off i{background:#8a949c}
 nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
@@ -130,7 +131,7 @@ textarea{min-height:110px}
    <div><span class="num" id="ng" style="color:#2fc56a">–</span><small>groen</small></div>
    <div><span class="num" id="nr" style="color:#ff5a4f">–</span><small>rood</small></div>
   </div>
-  <div id="rnd"><span id="sync"><i></i><span id="synct">Laden…</span></span><span id="rndt"></span><button id="closeRound" class="hide">Ronde afsluiten</button><button id="newRound">Nieuwe ronde starten</button></div>
+  <div id="rnd"><span id="sync" role="button" tabindex="0" title="Tik om te verversen"><i></i><span id="synct">Laden…</span></span><span id="rndt"></span><button id="closeRound" class="hide">Ronde afsluiten</button><button id="newRound">Nieuwe ronde starten</button></div>
  </div>
 </header>
 <nav><div class="wrap" role="tablist">
@@ -286,7 +287,8 @@ function setSync(){
 }
 addEventListener('online',flush);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)flush()});
-setInterval(flush,60000);
+setInterval(()=>{if(!document.hidden)flush()},20000);
+$('#sync').addEventListener('click',()=>{if(!syncing){toast('Verversen…');flush()}});
 
 /* ---------- login ---------- */
 function logout(msg){auth=null;ls.set('nv-auth',null);$('#login').classList.remove('hide');$('#lstep1').classList.remove('hide');$('#lusers').classList.add('hide');$('#lmsg').textContent='Vul de pincode van de ploeg in.';$('#lerr').textContent=msg||''}
@@ -350,9 +352,12 @@ function render(){
   $('#zones').innerHTML=['',...zs].map(z=>`<button data-z="${esc(z)}" aria-pressed="${z===zone}">${z?esc(z):'Alle zones'}</button>`).join('');
   const q=$('#q').value.toLowerCase(),todo=$('#show').value==='todo';
   const lsx=sorted(lamps).filter(l=>(!zone||l.zone===zone)&&(!q||(l.code+' '+(l.place||'')).toLowerCase().includes(q))&&(!todo||!inRound(l)));
+  const now=Date.now(),act={};
+  for(const e of log){if(now-e.at>15*60000)continue;if(e.by===who()||(round.start&&e.at<round.start))continue;(act[e.zone]??={})[e.by]??=e.at}
+  const busy=z=>{const a=act[z];if(!a)return'';return `<span class="busy">● ${Object.entries(a).map(([n,t])=>`${esc(n)} · ${Math.max(1,Math.round((now-t)/60000))} min geleden`).join(', ')}</span>`};
   let h='',cz=null;
   for(const l of lsx){if(l.zone!==cz){cz=l.zone;const rest=lamps.filter(x=>x.zone===cz&&!inRound(x)&&x.status!=='rood').length;
-   h+=`<div class="zone"><span>${esc(cz)}</span>${rest&&roundOpen()?`<button data-allg="${esc(cz)}">Rest op groen (${rest})</button>`:''}</div>`}h+=lampHTML(l)}
+   h+=`<div class="zone"><span>${esc(cz)}${busy(cz)}</span>${rest&&roundOpen()?`<button data-allg="${esc(cz)}">Rest op groen (${rest})</button>`:''}</div>`}h+=lampHTML(l)}
   $('#list').innerHTML=h||`<div class="empty">${lamps.length?(todo?'Alles in deze selectie is gecontroleerd.':'Geen lampen gevonden.'):'Nog geen lampen. Voeg ze toe bij <b>Lampen</b>.'}</div>`;
  }
  if(tab==='defect'){
