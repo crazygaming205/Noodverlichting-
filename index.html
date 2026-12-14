@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Noodverlichting</title>
+<meta name="theme-color" content="#0d0f11">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Noodverlichting">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="config.js"></script>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#fff,#20252a);--ink:light-dark(#0d0f11,#eef1f3);--mute:light-dark(#4f5961,#a3adb5);--line:light-dark(#b9c2c9,#343b42);--green:light-dark(#0a8a3e,#2fc56a);--red:#e8251a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
+h1,h2,.num{font-family:"Inter Tight",Inter,sans-serif;font-weight:800;line-height:1.05;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:0 14px;font-weight:600}
+button:disabled{opacity:.5}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+input,select,textarea{font-size:16px;min-height:44px;width:100%;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:8px 12px}
+.wrap{max-width:1000px;margin:0 auto;padding:0 16px}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+header{background:#0d0f11;color:#fff;padding:calc(14px + env(safe-area-inset-top)) 0 0}
+header .top{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+header h1{font-size:clamp(26px,6vw,40px)}
+.sign{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:8px;background:#0a8a3e;flex:none}
+.brand{display:flex;gap:12px;align-items:center}
+.who{font-size:14px;color:#c4ccd2;background:none;border:1px solid #3a4249;color:#fff;min-height:36px}
+.read{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:10px;margin:16px 0 0;padding-bottom:14px}
+.read div{background:#1d2125;border-radius:12px;padding:12px 14px}
+.read .num{font-size:clamp(34px,9vw,56px)}
+.read small{display:block;color:#c4ccd2;font-size:13px;margin-top:4px}
+.bar{height:10px;border-radius:5px;background:#3a4249;overflow:hidden;display:flex;margin-top:10px}
+.bar i{display:block;height:100%}
+#rnd{font-size:13px;color:#c4ccd2;padding-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#rnd button{min-height:36px;background:#1d2125;border-color:#3a4249;color:#fff;font-size:14px}
+#sync{display:inline-flex;align-items:center;gap:6px}
+#sync i{width:9px;height:9px;border-radius:50%;background:#2fc56a;display:inline-block}
+#sync.wait i{background:#f5a623}#sync.off i{background:#8a949c}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;gap:4px;overflow-x:auto}
+nav button{border:0;background:none;border-radius:0;border-bottom:3px solid transparent;flex:none;color:var(--mute)}
+nav button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+nav b{background:var(--red);color:#fff;border-radius:9px;padding:0 7px;font-size:12px;margin-left:4px}
+
+main{padding:16px 0 60px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.tools input{flex:1 1 200px;width:auto}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:8px}
+.chips button{flex:none;min-height:38px;border-radius:19px;font-size:14px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.zone{font:700 13px Inter;color:var(--mute);margin:18px 0 6px}
+.lamp{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--line);border-radius:12px;padding:10px 10px 10px 14px;margin-bottom:8px}
+.lamp.g{border-left-color:var(--green)}.lamp.r{border-left-color:var(--red)}
+.lamp .code{font:800 19px "Inter Tight",Inter}
+.lamp .meta{font-size:13px;color:var(--mute)}
+.lamp .note{font-size:14px;margin-top:2px}
+.ph{width:56px;height:56px;object-fit:cover;border-radius:8px;display:block;margin-top:6px;background:var(--line);border:0;padding:0;min-height:0}
+.btns{display:flex;gap:6px}
+.btns button{min-width:64px;font-weight:700}
+.bG{border-color:var(--green);color:var(--green)}.bR{border-color:var(--red);color:var(--red)}
+.bG.on{background:var(--green);color:#fff}.bR.on{background:var(--red);color:#fff}
+.done{font-size:12px;font-weight:600;color:var(--green)}
+.pend{font-size:12px;font-weight:600;color:#c77d00}
+.empty{background:var(--panel);border:1px dashed var(--line);border-radius:12px;padding:22px;text-align:center;color:var(--mute)}
+.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.hrow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.dot{width:12px;height:12px;border-radius:50%;margin-top:6px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+.card h2{font-size:22px;margin-bottom:10px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+textarea{min-height:110px}
+
+.dlg{position:fixed;inset:0;background:#000a;display:grid;place-items:end center;z-index:20}
+.dlg>div{background:var(--panel);width:100%;max-width:560px;border-radius:16px 16px 0 0;padding:18px 16px calc(24px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
+.dlg h2{font-size:24px;margin-bottom:4px}
+.dlg label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
+.dlg .row{display:flex;gap:8px;margin-top:16px}.dlg .row button{flex:1}
+#prev,#big{max-width:100%;max-height:60vh;border-radius:10px;margin-top:8px;display:block}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#0d0f11;color:#fff;padding:10px 16px;border-radius:10px;z-index:30;font-size:14px;width:max-content;max-width:90vw}
+
+#login{position:fixed;inset:0;z-index:40;background:#0d0f11;color:#fff;display:grid;place-items:center;padding:24px}
+#login form{width:100%;max-width:360px;display:grid;gap:12px}
+#login h1{font-size:34px;margin:8px 0 4px}
+#login p{color:#c4ccd2;margin:0 0 8px}
+#login input{background:#1d2125;border-color:#3a4249;color:#fff}
+#login button{background:#2fc56a;border-color:#2fc56a;color:#0d0f11}
+#lerr{color:#ff7a70;min-height:1.5em;font-size:14px}
+</style>
+</head>
+<body>
+
+<div id="login" class="hide">
+ <form id="lf">
+  <span class="sign" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="#fff"><circle cx="14" cy="3.5" r="2"/><path d="M9 8l4-2 3 3 3 1-.6 1.6-3.6-1.2-1.4-1.3-1 3.4 2.8 2.6V21h-1.8v-4.6l-3-2.6-1.4 3.6L4 19l-.6-1.7 3.4-1 2.2-5.4-1.4.7-.8 2.4-1.7-.5L6.2 10z"/></svg></span>
+  <h1>Noodverlichting</h1>
+  <p>Vul je naam en de pincode van de ploeg in.</p>
+  <input id="lname" placeholder="Jouw naam" autocomplete="name" required>
+  <input id="lpin" placeholder="Pincode" inputmode="numeric" autocomplete="off" required>
+  <button>Aanmelden</button>
+  <div id="lerr"></div>
+ </form>
+</div>
+
+<header>
+ <div class="wrap">
+  <div class="top">
+   <div class="brand">
+    <span class="sign" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="#fff"><circle cx="14" cy="3.5" r="2"/><path d="M9 8l4-2 3 3 3 1-.6 1.6-3.6-1.2-1.4-1.3-1 3.4 2.8 2.6V21h-1.8v-4.6l-3-2.6-1.4 3.6L4 19l-.6-1.7 3.4-1 2.2-5.4-1.4.7-.8 2.4-1.7-.5L6.2 10z"/></svg></span>
+    <h1>Noodverlichting</h1>
+   </div>
+   <button class="who" id="who" title="Afmelden of naam wijzigen"></button>
+  </div>
+  <div class="read">
+   <div><span class="num" id="pct">–</span><small id="pctl">gecontroleerd deze ronde</small><div class="bar"><i id="bg" style="background:#2fc56a"></i><i id="br" style="background:#e8251a"></i></div></div>
+   <div><span class="num" id="ng" style="color:#2fc56a">–</span><small>groen</small></div>
+   <div><span class="num" id="nr" style="color:#ff5a4f">–</span><small>rood</small></div>
+  </div>
+  <div id="rnd"><span id="sync"><i></i><span id="synct">Laden…</span></span><span id="rndt"></span><button id="newRound">Nieuwe ronde starten</button></div>
+ </div>
+</header>
+<nav><div class="wrap" role="tablist">
+ <button role="tab" data-t="ronde" aria-selected="true">Ronde</button>
+ <button role="tab" data-t="defect">Defecten<b id="nd" class="hide"></b></button>
+ <button role="tab" data-t="hist">Historiek</button>
+ <button role="tab" data-t="beheer">Lampen</button>
+</div></nav>
+
+<main><div class="wrap">
+ <section id="ronde">
+  <div class="tools"><input id="q" type="search" placeholder="Zoek code of plaats"><select id="show" style="width:auto"><option value="">Alle lampen</option><option value="todo">Nog te doen</option></select></div>
+  <div class="chips" id="zones"></div>
+  <div id="list"></div>
+ </section>
+
+ <section id="defect" class="hide"><div id="dlist"></div></section>
+
+ <section id="hist" class="hide">
+  <div class="tools"><input id="hq" type="search" placeholder="Filter op code, zone of naam"><button id="expH">Historiek exporteren</button></div>
+  <div id="hlist"></div>
+ </section>
+
+ <section id="beheer" class="hide">
+  <div class="card">
+   <h2>Lamp toevoegen</h2>
+   <form id="addF" class="grid3">
+    <input id="aZ" placeholder="Zone, bv. Hal 2" list="zl" required>
+    <input id="aC" placeholder="Code, bv. 12" required>
+    <input id="aP" placeholder="Plaats, bv. boven nooddeur">
+    <button class="primary">Toevoegen</button>
+   </form>
+   <datalist id="zl"></datalist>
+   <p class="hint">Elke zone heeft zijn eigen nummering. Het volgende vrije nummer wordt voorgesteld.</p>
+  </div>
+  <div class="card">
+   <h2>Meerdere tegelijk</h2>
+   <textarea id="bulk" placeholder="1;Hal 1;Ingang links&#10;2;Hal 1;Trap"></textarea>
+   <p class="hint">Eén lamp per regel: code;zone;plaats. Plakken uit Excel (met tabs) werkt ook.</p>
+   <button id="bulkB" class="primary" style="margin-top:10px">Alles toevoegen</button>
+   <span id="bulkM" class="hint"></span>
+  </div>
+  <div class="card">
+   <h2>Rapport</h2>
+   <p class="hint" style="margin:0 0 10px">Huidige status van alle lampen als bestand dat opent in Excel. Alles staat ook in de Google Sheet.</p>
+   <button id="expS" class="primary">Status exporteren</button>
+  </div>
+  <div class="card"><h2>Alle lampen</h2><div id="mlist"></div></div>
+ </section>
+</div></main>
+
+<div id="dlg" class="dlg hide" role="dialog" aria-modal="true"><div>
+ <h2 id="dT"></h2><div id="dS" class="hint"></div>
+ <div id="dBody">
+  <label for="dN">Opmerking</label><textarea id="dN" style="min-height:80px" placeholder="bv. lamp brandt niet, batterij leeg"></textarea>
+  <label for="dF">Foto</label><input id="dF" type="file" accept="image/*">
+  <img id="prev" class="hide" alt="">
+ </div>
+ <img id="big" class="hide" alt="">
+ <div class="row"><button id="dX">Annuleren</button><button id="dOk" class="primary">Opslaan</button></div>
+</div></div>
+<div id="toast" class="hide"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=t=>t?new Date(t).toLocaleString('nl-BE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const API=window.NV_API||'';
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+let auth=ls.get('nv-auth',null);           // {name,pin}
+let server=ls.get('nv-state',{lamps:[],log:[],round:{start:0}});
+let outbox=[];                              // pending ops (IndexedDB)
+let lamps=[],log=[],round={start:0};
+let tab='ronde',zone='',dlgCb=null,syncing=false,online=true;
+const photoCache={};                        // driveId|opId -> dataURL
+const who=()=>auth?.name||'Onbekend';
+
+/* ---------- IndexedDB outbox ---------- */
+const idb=new Promise(r=>{try{const q=indexedDB.open('nv',1);q.onupgradeneeded=()=>q.result.createObjectStore('out',{keyPath:'opId'});q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}});
+async function idbAll(){const d=await idb;if(!d)return outbox;return new Promise(r=>{const q=d.transaction('out').objectStore('out').getAll();q.onsuccess=()=>r(q.result.sort((a,b)=>a.seq-b.seq));q.onerror=()=>r([])})}
+async function idbPut(o){const d=await idb;if(!d)return;return new Promise(r=>{const t=d.transaction('out','readwrite');t.objectStore('out').put(o);t.oncomplete=r;t.onerror=r})}
+async function idbDel(id){const d=await idb;if(!d)return;return new Promise(r=>{const t=d.transaction('out','readwrite');t.objectStore('out').delete(id);t.oncomplete=r;t.onerror=r})}
+
+/* ---------- state = server snapshot + pending ops ---------- */
+function rebuild(){
+ lamps=server.lamps.map(l=>({...l}));log=server.log.slice();round={...server.round};
+ for(const o of outbox)applyLocal(o);
+ render();
+}
+function applyLocal(o){
+ if(o.t==='status'){const l=lamps.find(x=>x.id===o.lamp);if(!l)return;
+  if(o.at>=(l.at||0))Object.assign(l,{status:o.status,at:o.at,by:o.by,note:o.note||'',photo:o.photo?'p:'+o.opId:'',pending:true});
+  log.unshift({lamp:o.lamp,code:l.code,zone:l.zone,status:o.status,fixed:o.fixed,by:o.by,note:o.note||'',photo:o.photo?'p:'+o.opId:'',at:o.at,pending:true});
+  if(o.photo)photoCache['p:'+o.opId]='data:image/jpeg;base64,'+o.photo}
+ if(o.t==='add'&&!lamps.find(x=>x.id===o.lamp))lamps.push({id:o.lamp,zone:o.zone,code:o.code,place:o.place||'',status:'',at:0,by:'',note:'',photo:'',pending:true});
+ if(o.t==='del')lamps=lamps.filter(x=>x.id!==o.lamp);
+ if(o.t==='round')round={start:o.at,by:o.by};
+}
+let seq=Date.now();
+async function queue(op){op.opId=uid();op.seq=seq++;outbox.push(op);await idbPut(op);applyLocal(op);render();flush()}
+
+/* ---------- sync with Google Sheet ---------- */
+async function api(method,body,params=''){
+ const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),45000);
+ try{
+  const r=method==='GET'?await fetch(API+'?pin='+encodeURIComponent(auth.pin)+params,{signal:ctl.signal})
+   :await fetch(API,{method:'POST',body:JSON.stringify({pin:auth.pin,...body}),signal:ctl.signal});
+  const j=await r.json();
+  if(!j.ok&&j.error==='pin'){logout('Pincode is gewijzigd. Meld opnieuw aan.');throw new Error('pin')}
+  return j;
+ }finally{clearTimeout(t)}
+}
+async function pull(){
+ const j=await api('GET');
+ if(j.ok){server={lamps:j.lamps,log:j.log,round:j.round};ls.set('nv-state',server);rebuild()}
+}
+async function flush(){
+ if(syncing||!auth||!API)return;syncing=true;setSync();
+ try{
+  outbox=await idbAll();
+  for(const op of outbox.slice()){
+   const {seq:_,...send}=op;
+   const j=await api('POST',{ops:[send]});
+   if(!j.ok)throw new Error(j.error||'fout');
+   await idbDel(op.opId);outbox=outbox.filter(o=>o.opId!==op.opId);
+  }
+  await pull();online=true;
+ }catch(e){online=false}
+ syncing=false;setSync();
+}
+function setSync(){
+ const s=$('#sync'),n=outbox.length;
+ s.className=syncing?'wait':!online?'off':n?'wait':'';
+ $('#synct').textContent=syncing?'Synchroniseren…':!online?(n?`Offline · ${n} wacht${n>1?'en':''} op verbinding`:'Offline'):n?`${n} niet verstuurd`:'Alles opgeslagen';
+}
+addEventListener('online',flush);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)flush()});
+setInterval(flush,60000);
+
+/* ---------- login ---------- */
+function logout(msg){auth=null;ls.set('nv-auth',null);$('#login').classList.remove('hide');$('#lerr').textContent=msg||''}
+$('#lf').addEventListener('submit',async e=>{
+ e.preventDefault();const b=e.target.querySelector('button');
+ if(!API){$('#lerr').textContent='De app is nog niet gekoppeld aan de Google Sheet (config.js).';return}
+ auth={name:$('#lname').value.trim(),pin:$('#lpin').value.trim()};b.disabled=true;$('#lerr').textContent='Controleren…';
+ try{const j=await api('GET');if(j.ok){ls.set('nv-auth',auth);$('#login').classList.add('hide');$('#lerr').textContent='';server={lamps:j.lamps,log:j.log,round:j.round};ls.set('nv-state',server);$('#who').textContent=auth.name;rebuild();flush()}else $('#lerr').textContent='Fout: '+j.error}
+ catch(err){if(err.message!=='pin')$('#lerr').textContent='Geen verbinding. De eerste keer aanmelden moet online.';else $('#lerr').textContent='Verkeerde pincode.'}
+ b.disabled=false;
+});
+$('#who').addEventListener('click',()=>openDlg('Afmelden?',`Aangemeld als ${who()}. ${outbox.length?'Let op: er zijn nog '+outbox.length+' controles niet verstuurd. Die blijven bewaard.':''}`,{body:false,ok:'Afmelden'},async()=>{$('#lname').value=who();logout()}));
+
+/* ---------- ui ---------- */
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.remove('hide');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.add('hide'),2600)}
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{tab=b.dataset.t;document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-selected',x===b));render()}));
+
+const inRound=l=>l.at&&l.at>=(round.start||0);
+const cmp=(a,b)=>String(a||'').localeCompare(String(b||''),'nl',{numeric:true});
+const sorted=a=>a.slice().sort((x,y)=>cmp(x.zone,y.zone)||cmp(x.code,y.code));
+function counts(){
+ const tot=lamps.length,g=lamps.filter(l=>l.status==='groen').length,r=lamps.filter(l=>l.status==='rood').length,d=lamps.filter(inRound).length;
+ $('#ng').textContent=g;$('#nr').textContent=r;
+ $('#pct').textContent=tot?Math.round(d/tot*100)+'%':'0%';
+ $('#pctl').textContent=`gecontroleerd deze ronde (${d} van ${tot})`;
+ const rg=lamps.filter(l=>inRound(l)&&l.status==='groen').length,rr=lamps.filter(l=>inRound(l)&&l.status==='rood').length;
+ $('#bg').style.width=tot?rg/tot*100+'%':0;$('#br').style.width=tot?rr/tot*100+'%':0;
+ $('#rndt').textContent=round.start?`· Ronde gestart ${fmt(round.start)}${round.by?' door '+round.by:''}`:'· Nog geen ronde gestart';
+ const nd=$('#nd');nd.textContent=r;nd.classList.toggle('hide',!r);
+}
+const ph=p=>p?`<button class="ph" data-ph="${esc(p)}" aria-label="Foto bekijken"><img class="ph" style="margin:0" alt="" data-src="${esc(p)}"></button>`:'';
+function lampHTML(l,mode){
+ const cls=l.status==='groen'?'g':l.status==='rood'?'r':'';
+ const last=l.at?`${l.status==='groen'?'Groen':'Rood'} · ${fmt(l.at)} · ${esc(l.by)}`:'Nog nooit gecontroleerd';
+ const btns=mode==='defect'
+  ?`<button class="bG" data-fix="${esc(l.id)}">Hersteld</button>`
+  :`<button class="bG ${l.status==='groen'&&inRound(l)?'on':''}" data-g="${esc(l.id)}" aria-label="${esc(l.code)} groen">Groen</button><button class="bR ${l.status==='rood'&&inRound(l)?'on':''}" data-r="${esc(l.id)}" aria-label="${esc(l.code)} rood">Rood</button>`;
+ const tag=l.pending?' <span class="pend">● niet verstuurd</span>':mode!=='defect'&&inRound(l)?' <span class="done">✓ deze ronde</span>':'';
+ return `<div class="lamp ${cls}"><div><div class="code">${esc(l.code)}${tag}</div><div class="meta">${mode==='defect'?esc(l.zone)+' · ':''}${esc(l.place)}${l.place?' · ':''}${last}</div>${l.status==='rood'&&l.note?`<div class="note">${esc(l.note)}</div>`:''}${l.status==='rood'?ph(l.photo):''}</div><div class="btns">${btns}</div></div>`;
+}
+function render(){
+ counts();setSync();
+ ['ronde','defect','hist','beheer'].forEach(s=>$('#'+s).classList.toggle('hide',s!==tab));
+ const zs=[...new Set(lamps.map(l=>l.zone).filter(Boolean))].sort(cmp);
+ $('#zl').innerHTML=zs.map(z=>`<option value="${esc(z)}">`).join('');
+ if(tab==='ronde'){
+  $('#zones').innerHTML=['',...zs].map(z=>`<button data-z="${esc(z)}" aria-pressed="${z===zone}">${z?esc(z):'Alle zones'}</button>`).join('');
+  const q=$('#q').value.toLowerCase(),todo=$('#show').value==='todo';
+  const lsx=sorted(lamps).filter(l=>(!zone||l.zone===zone)&&(!q||(l.code+' '+(l.place||'')).toLowerCase().includes(q))&&(!todo||!inRound(l)));
+  let h='',cz=null;
+  for(const l of lsx){if(l.zone!==cz){cz=l.zone;h+=`<div class="zone">${esc(cz)}</div>`}h+=lampHTML(l)}
+  $('#list').innerHTML=h||`<div class="empty">${lamps.length?(todo?'Alles in deze selectie is gecontroleerd.':'Geen lampen gevonden.'):'Nog geen lampen. Voeg ze toe bij <b>Lampen</b>.'}</div>`;
+ }
+ if(tab==='defect'){
+  $('#dlist').innerHTML=sorted(lamps.filter(l=>l.status==='rood')).map(l=>lampHTML(l,'defect')).join('')||'<div class="empty">Geen defecte lampen. Alles brandt groen.</div>';
+ }
+ if(tab==='hist'){
+  const q=$('#hq').value.toLowerCase();
+  const hs=log.filter(e=>!q||[e.code,e.zone,e.by,e.note].join(' ').toLowerCase().includes(q));
+  $('#hlist').innerHTML=hs.map(e=>`<div class="hrow"><span class="dot" style="background:${e.status==='groen'?'var(--green)':'var(--red)'}"></span><div><b>${esc(e.code)}</b> <span style="color:var(--mute);font-size:13px">${esc(e.zone)}</span>${e.pending?' <span class="pend">● niet verstuurd</span>':''}<div style="font-size:14px">${e.status==='groen'?'Groen':'Rood'}${e.fixed?' (hersteld)':''} · ${fmt(e.at)} · ${esc(e.by)}</div>${e.note?`<div style="font-size:14px;color:var(--mute)">${esc(e.note)}</div>`:''}${ph(e.photo)}</div></div>`).join('')||'<div class="empty">Nog geen controles.</div>';
+ }
+ if(tab==='beheer'){
+  $('#mlist').innerHTML=sorted(lamps).map(l=>`<div class="hrow" style="grid-template-columns:minmax(0,1fr) auto;align-items:center"><div><b>${esc(l.zone)} · ${esc(l.code)}</b>${l.place?' · '+esc(l.place):''}</div><button data-del="${esc(l.id)}">Verwijder</button></div>`).join('')||'<p class="hint">Nog geen lampen.</p>';
+ }
+ loadThumbs();
+}
+async function getPhoto(p){
+ if(photoCache[p])return photoCache[p];
+ if(p.startsWith('p:'))return null;
+ const j=await api('GET',null,'&a=photo&id='+encodeURIComponent(p));
+ if(j.ok)return photoCache[p]=`data:${j.type};base64,${j.data}`;
+ return null;
+}
+function loadThumbs(){
+ document.querySelectorAll('img[data-src]').forEach(async im=>{const p=im.dataset.src;im.removeAttribute('data-src');try{const u=await getPhoto(p);if(u)im.src=u}catch(e){}});
+}
+$('#q').addEventListener('input',render);$('#show').addEventListener('change',render);$('#hq').addEventListener('input',render);
+
+/* next free number in a zone */
+function nextCode(z){const ns=lamps.filter(l=>l.zone===z).map(l=>parseInt(l.code,10)).filter(n=>!isNaN(n));return ns.length?String(Math.max(...ns)+1):'1'}
+$('#aZ').addEventListener('change',()=>{const z=$('#aZ').value.trim();if(z)$('#aC').value=nextCode(z)});
+
+/* dialog */
+let file=null;
+function openDlg(title,sub,{body=true,ok='Opslaan',img=null}={},cb){
+ $('#dT').textContent=title;$('#dS').textContent=sub||'';$('#dBody').classList.toggle('hide',!body);
+ $('#dN').value='';$('#dF').value='';file=null;$('#prev').classList.add('hide');
+ const bi=$('#big');bi.classList.toggle('hide',!img);if(img)bi.src=img;
+ $('#dOk').textContent=ok;$('#dOk').classList.toggle('hide',!cb);$('#dX').textContent=cb?'Annuleren':'Sluiten';
+ dlgCb=cb;$('#dlg').classList.remove('hide');(body?$('#dN'):$('#dX')).focus();
+}
+const closeDlg=()=>{$('#dlg').classList.add('hide');dlgCb=null};
+$('#dX').addEventListener('click',closeDlg);
+$('#dlg').addEventListener('click',e=>{if(e.target.id==='dlg')closeDlg()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDlg()});
+$('#dF').addEventListener('change',e=>{file=e.target.files[0]||null;if(file){const p=$('#prev');p.src=URL.createObjectURL(file);p.classList.remove('hide')}});
+$('#dOk').addEventListener('click',async()=>{if(!dlgCb)return;const b=$('#dOk');b.disabled=true;try{await dlgCb($('#dN').value.trim(),file);closeDlg()}catch(e){toast('Mislukt: '+(e.message||e))}b.disabled=false});
+
+async function toB64(f){
+ if(!f)return null;
+ const url=URL.createObjectURL(f);
+ try{
+  const im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=url});
+  const s=Math.min(1,1280/Math.max(im.naturalWidth,im.naturalHeight));
+  const c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*s);c.height=Math.round(im.naturalHeight*s);
+  c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+  return c.toDataURL('image/jpeg',.75).split(',')[1];
+ }finally{URL.revokeObjectURL(url)}
+}
+
+const label=l=>`${l.zone} · ${l.code}`;
+document.addEventListener('click',async e=>{
+ const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.z!==undefined&&t.closest('#zones')){zone=t.dataset.z;render();return}
+ const find=id=>lamps.find(l=>l.id===id);
+ if(t.dataset.ph){const u=await getPhoto(t.dataset.ph).catch(()=>null);if(u)openDlg('Foto','',{body:false,img:u});else toast('Foto niet beschikbaar offline');return}
+ if(t.dataset.g){const l=find(t.dataset.g);await queue({t:'status',lamp:l.id,status:'groen',note:'',photo:null,by:who(),at:Date.now(),fixed:false});toast(label(l)+' groen')}
+ if(t.dataset.r){const l=find(t.dataset.r);openDlg(label(l)+' rood',l.place,{},async(n,f)=>{await queue({t:'status',lamp:l.id,status:'rood',note:n,photo:await toB64(f),by:who(),at:Date.now(),fixed:false});toast(label(l)+' rood gemeld')})}
+ if(t.dataset.fix){const l=find(t.dataset.fix);openDlg(label(l)+' hersteld',l.place,{},async(n,f)=>{await queue({t:'status',lamp:l.id,status:'groen',note:n||'Hersteld',photo:await toB64(f),by:who(),at:Date.now(),fixed:true});toast(label(l)+' hersteld')})}
+ if(t.dataset.del){const l=find(t.dataset.del);openDlg(label(l)+' verwijderen?','De lamp verdwijnt uit de lijst. De historiek blijft bewaard in de Google Sheet.',{body:false,ok:'Verwijderen'},async()=>{await queue({t:'del',lamp:l.id});toast(label(l)+' verwijderd')})}
+});
+
+$('#newRound').addEventListener('click',()=>openDlg('Nieuwe ronde starten?','Alle lampen staan dan opnieuw op "nog te doen". De laatste status en historiek blijven behouden.',{body:false,ok:'Start ronde'},async()=>{await queue({t:'round',by:who(),at:Date.now()});toast('Nieuwe ronde gestart')}));
+
+async function addLamps(rows){
+ const k=(c,z)=>(z+'|'+c).toLowerCase(),have=new Set(lamps.map(l=>k(l.code,l.zone)));let n=0,skip=0;
+ for(const [code,zone,place] of rows){
+  if(!code||!zone||have.has(k(code,zone))){skip++;continue}
+  have.add(k(code,zone));await queue({t:'add',lamp:uid(),code,zone,place:place||''});n++;
+ }
+ return [n,skip];
+}
+$('#addF').addEventListener('submit',async e=>{e.preventDefault();const z=$('#aZ').value.trim(),c=$('#aC').value.trim();const [n]=await addLamps([[c,z,$('#aP').value.trim()]]);if(n){toast(z+' · '+c+' toegevoegd');$('#aP').value='';$('#aC').value=nextCode(z);$('#aP').focus()}else toast('Deze code bestaat al in die zone')});
+$('#bulkB').addEventListener('click',async()=>{const rows=$('#bulk').value.split('\n').map(s=>s.split(/[;\t]/).map(x=>x.trim())).filter(r=>r[0]);if(!rows.length)return;const [n,s]=await addLamps(rows);$('#bulkM').textContent=` ${n} toegevoegd${s?`, ${s} overgeslagen (al in die zone of zonder zone)`:''}.`;if(n)$('#bulk').value=''});
+
+/* export */
+const csv=rows=>'﻿'+rows.map(r=>r.map(v=>{v=String(v??'');return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(';')).join('\r\n');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+function save(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
+$('#expS').addEventListener('click',()=>save(`noodverlichting-status-${today()}.csv`,csv([['Zone','Code','Plaats','Status','Deze ronde','Laatste controle','Door','Opmerking'],...sorted(lamps).map(l=>[l.zone,l.code,l.place,l.status||'niet gecontroleerd',inRound(l)?'ja':'nee',fmt(l.at),l.by,l.status==='rood'?l.note:''])])));
+$('#expH').addEventListener('click',()=>save(`noodverlichting-historiek-${today()}.csv`,csv([['Datum','Zone','Code','Status','Hersteld','Door','Opmerking'],...log.map(e=>[fmt(e.at),e.zone,e.code,e.status,e.fixed?'ja':'',e.by,e.note])])));
+
+/* start */
+(async()=>{
+ outbox=await idbAll();
+ if(!auth){$('#login').classList.remove('hide');if(!API)$('#lerr').textContent='De app is nog niet gekoppeld aan de Google Sheet.'}
+ else{$('#who').textContent=auth.name}
+ rebuild();
+ if(auth)flush();
+})();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
