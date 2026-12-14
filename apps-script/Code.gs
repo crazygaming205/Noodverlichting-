@@ -164,6 +164,18 @@ function apply_(op) {
     if (row) ls.deleteRow(row);
     return { id: op.opId, ok: true };
   }
+  if (op.t === 'renameZone') {
+    const from = String(op.from), to = String(op.to).trim();
+    if (!to) return { id: op.opId, ok: false, error: 'lege naam' };
+    [ls, hs].forEach(sh => {
+      if (sh.getLastRow() < 2) return;
+      const r = sh.getRange(2, 2, sh.getLastRow() - 1, 1), v = r.getValues();
+      let changed = false;
+      v.forEach(x => { if (String(x[0]) === from) { x[0] = to; changed = true; } });
+      if (changed) r.setValues(v);
+    });
+    return { id: op.opId, ok: true };
+  }
   if (op.t === 'round') {
     sheet_('Instellingen', []).getRange(2, 1, 1, 3).setValues([[fmt_(op.at), op.by, op.at]]);
     return { id: op.opId, ok: true };

@@ -173,12 +173,14 @@ textarea{min-height:110px}
    <p class="hint" style="margin:0 0 10px">PDF met samenvatting, defecten met foto's en alle lampen, klaar om te mailen. Of de status als Excel-bestand. Alles staat ook in de Google Sheet.</p>
    <div class="tools"><button class="primary pdfB">PDF-rapport</button><button id="expS">Excel-export</button></div>
   </div>
+  <div class="card"><h2>Zones</h2><div id="zlist"></div></div>
   <div class="card"><h2>Alle lampen</h2><div id="mlist"></div></div>
  </section>
 </div></main>
 
 <div id="dlg" class="dlg hide" role="dialog" aria-modal="true"><div>
  <h2 id="dT"></h2><div id="dS" class="hint"></div>
+ <input id="dI" class="hide" style="margin-top:12px" aria-label="Nieuwe naam">
  <div id="dBody">
   <label for="dN">Opmerking</label><textarea id="dN" style="min-height:80px" placeholder="bv. lamp brandt niet, batterij leeg"></textarea>
   <label for="dF">Foto</label><input id="dF" type="file" accept="image/*">
@@ -226,6 +228,7 @@ function applyLocal(o){
  if(o.t==='add'&&!lamps.find(x=>x.id===o.lamp))lamps.push({id:o.lamp,zone:o.zone,code:o.code,place:o.place||'',status:'',at:0,by:'',note:'',photo:'',pending:true});
  if(o.t==='del')lamps=lamps.filter(x=>x.id!==o.lamp);
  if(o.t==='round')round={start:o.at,by:o.by};
+ if(o.t==='renameZone'){for(const l of lamps)if(l.zone===o.from)l.zone=o.to;log=log.map(e=>e.zone===o.from?{...e,zone:o.to}:e);if(zone===o.from)zone=o.to}
 }
 let seq=Date.now();
 async function queue(op){op.opId=uid();op.seq=seq++;outbox.push(op);await idbPut(op);applyLocal(op);render();flush()}
@@ -329,6 +332,7 @@ function render(){
   $('#hlist').innerHTML=hs.map(e=>`<div class="hrow"><span class="dot" style="background:${e.status==='groen'?'var(--green)':'var(--red)'}"></span><div><b>${esc(e.code)}</b> <span style="color:var(--mute);font-size:13px">${esc(e.zone)}</span>${e.pending?' <span class="pend">● niet verstuurd</span>':''}<div style="font-size:14px">${e.status==='groen'?'Groen':'Rood'}${e.fixed?' (hersteld)':''} · ${fmt(e.at)} · ${esc(e.by)}</div>${e.note?`<div style="font-size:14px;color:var(--mute)">${esc(e.note)}</div>`:''}${ph(e.photo)}</div></div>`).join('')||'<div class="empty">Nog geen controles.</div>';
  }
  if(tab==='beheer'){
+  $('#zlist').innerHTML=zs.map(z=>`<div class="hrow" style="grid-template-columns:minmax(0,1fr) auto;align-items:center"><div><b>${esc(z)}</b> <span style="color:var(--mute);font-size:13px">${lamps.filter(l=>l.zone===z).length} lampen</span></div><button data-ren="${esc(z)}">Hernoem</button></div>`).join('')||'<p class="hint">Nog geen zones.</p>';
   $('#mlist').innerHTML=sorted(lamps).map(l=>`<div class="hrow" style="grid-template-columns:minmax(0,1fr) auto;align-items:center"><div><b>${esc(l.zone)} · ${esc(l.code)}</b>${l.place?' · '+esc(l.place):''}</div><button data-del="${esc(l.id)}">Verwijder</button></div>`).join('')||'<p class="hint">Nog geen lampen.</p>';
  }
  loadThumbs();
@@ -351,19 +355,20 @@ $('#aZ').addEventListener('change',()=>{const z=$('#aZ').value.trim();if(z)$('#a
 
 /* dialog */
 let file=null;
-function openDlg(title,sub,{body=true,ok='Opslaan',img=null}={},cb){
+function openDlg(title,sub,{body=true,ok='Opslaan',img=null,input=null}={},cb){
+ const di=$('#dI');di.classList.toggle('hide',input==null);di.value=input??'';
  $('#dT').textContent=title;$('#dS').textContent=sub||'';$('#dBody').classList.toggle('hide',!body);
  $('#dN').value='';$('#dF').value='';file=null;$('#prev').classList.add('hide');
  const bi=$('#big');bi.classList.toggle('hide',!img);if(img)bi.src=img;
  $('#dOk').textContent=ok;$('#dOk').classList.toggle('hide',!cb);$('#dX').textContent=cb?'Annuleren':'Sluiten';
- dlgCb=cb;$('#dlg').classList.remove('hide');(body?$('#dN'):$('#dX')).focus();
+ dlgCb=cb;$('#dlg').classList.remove('hide');(input!=null?di:body?$('#dN'):$('#dX')).focus();if(input!=null)di.select();
 }
 const closeDlg=()=>{$('#dlg').classList.add('hide');dlgCb=null};
 $('#dX').addEventListener('click',closeDlg);
 $('#dlg').addEventListener('click',e=>{if(e.target.id==='dlg')closeDlg()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDlg()});
 $('#dF').addEventListener('change',e=>{file=e.target.files[0]||null;if(file){const p=$('#prev');p.src=URL.createObjectURL(file);p.classList.remove('hide')}});
-$('#dOk').addEventListener('click',async()=>{if(!dlgCb)return;const b=$('#dOk');b.disabled=true;try{await dlgCb($('#dN').value.trim(),file);closeDlg()}catch(e){toast('Mislukt: '+(e.message||e))}b.disabled=false});
+$('#dOk').addEventListener('click',async()=>{if(!dlgCb)return;const b=$('#dOk');b.disabled=true;try{if(await dlgCb($('#dN').value.trim(),file,$('#dI').value.trim())!==false)closeDlg()}catch(e){toast('Mislukt: '+(e.message||e))}b.disabled=false});
 
 async function toB64(f){
  if(!f)return null;
@@ -386,6 +391,10 @@ document.addEventListener('click',async e=>{
  if(t.dataset.g){const l=find(t.dataset.g);await queue({t:'status',lamp:l.id,status:'groen',note:'',photo:null,by:who(),at:Date.now(),fixed:false});toast(label(l)+' groen')}
  if(t.dataset.r){const l=find(t.dataset.r);openDlg(label(l)+' rood',l.place,{},async(n,f)=>{await queue({t:'status',lamp:l.id,status:'rood',note:n,photo:await toB64(f),by:who(),at:Date.now(),fixed:false});toast(label(l)+' rood gemeld')})}
  if(t.dataset.fix){const l=find(t.dataset.fix);openDlg(label(l)+' hersteld',l.place,{},async(n,f)=>{await queue({t:'status',lamp:l.id,status:'groen',note:n||'Hersteld',photo:await toB64(f),by:who(),at:Date.now(),fixed:true});toast(label(l)+' hersteld')})}
+ if(t.dataset.ren){const z=t.dataset.ren;openDlg('Zone hernoemen',`${lamps.filter(l=>l.zone===z).length} lampen in "${z}". De nieuwe naam komt ook in de historiek en de Google Sheet.`,{body:false,ok:'Hernoemen',input:z},async(n,f,to)=>{
+  if(!to||to===z)return;
+  if(lamps.some(l=>l.zone.toLowerCase()===to.toLowerCase()&&l.zone!==z)){toast('Die zone bestaat al');return false}
+  await queue({t:'renameZone',from:z,to});toast(`"${z}" heet nu "${to}"`)})}
  if(t.dataset.del){const l=find(t.dataset.del);openDlg(label(l)+' verwijderen?','De lamp verdwijnt uit de lijst. De historiek blijft bewaard in de Google Sheet.',{body:false,ok:'Verwijderen'},async()=>{await queue({t:'del',lamp:l.id});toast(label(l)+' verwijderd')})}
 });
 
