@@ -1,5 +1,5 @@
 // Noodverlichting – maakt de app offline beschikbaar
-const CACHE = 'nv-v4';
+const CACHE = 'nv-v5';
 const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'jspdf.umd.min.js'];
 
 self.addEventListener('install', e => {

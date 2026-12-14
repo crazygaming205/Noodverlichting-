@@ -12,7 +12,9 @@ const SHEET_ID = '10ML4Sn-wKut4ZwIgRKOLl7yQIspHJ4rsQOq5Yrm31_M';
 const ss_ = () => SpreadsheetApp.openById(SHEET_ID);
 const TZ = 'Europe/Brussels';
 const L_HEAD = ['ID', 'Zone', 'Code', 'Plaats', 'Status', 'Laatste controle', 'Door', 'Opmerking', 'Foto', 'Tijdstempel'];
-const H_HEAD = ['Datum', 'Zone', 'Code', 'Status', 'Hersteld', 'Door', 'Opmerking', 'Foto', 'Lamp ID', 'Actie ID', 'Tijdstempel'];
+const H_HEAD = ['Datum', 'Zone', 'Code', 'Status', 'Hersteld', 'Door', 'Opmerking', 'Foto', 'Lamp ID', 'Actie ID', 'Tijdstempel', 'Soort test'];
+const I_HEAD = ['Ronde gestart', 'Door', 'Tijdstempel', 'Soort test', 'Afgesloten', 'Afgesloten door', 'Tijdstempel afgesloten'];
+const R_HEAD = ['Gestart', 'Soort test', 'Gestart door', 'Afgesloten', 'Afgesloten door', 'Lampen', 'Gecontroleerd', 'Groen', 'Rood', 'Tijdstempel start'];
 
 // Gegevens overgezet uit de eerste versie van de app (14/12/2026)
 const SEED_LAMPS = [
@@ -52,7 +54,7 @@ function setup_() {
   if (props.getProperty('ready')) return;
   const ls = sheet_('Lampen', L_HEAD), hs = sheet_('Historiek', H_HEAD);
   ls.getRange('C:C').setNumberFormat('@'); hs.getRange('C:C').setNumberFormat('@');
-  sheet_('Instellingen', ['Ronde gestart', 'Door', 'Tijdstempel']);
+  sheet_('Instellingen', I_HEAD);
   if (ls.getLastRow() < 2) {
     ls.getRange(2, 1, SEED_LAMPS.length, L_HEAD.length).setValues(
       SEED_LAMPS.map(r => [r[0], r[1], r[2], r[3], r[4], fmt_(r[5]), r[6], r[7], '', r[5]]));
@@ -79,7 +81,7 @@ function out_(o) {
 }
 
 function readAll_() {
-  const ls = sheet_('Lampen', L_HEAD), hs = sheet_('Historiek', H_HEAD), is = sheet_('Instellingen', []);
+  const ls = sheet_('Lampen', L_HEAD), hs = sheet_('Historiek', H_HEAD), is = sheet_('Instellingen', I_HEAD);
   const lv = ls.getLastRow() > 1 ? ls.getRange(2, 1, ls.getLastRow() - 1, L_HEAD.length).getValues() : [];
   const lamps = lv.filter(r => r[0]).map(r => ({
     id: String(r[0]), zone: String(r[1]), code: String(r[2]), place: String(r[3]), status: String(r[4]),
@@ -89,10 +91,12 @@ function readAll_() {
   const hv = take > 0 ? hs.getRange(hs.getLastRow() - take + 1, 1, take, H_HEAD.length).getValues() : [];
   const log = hv.reverse().map(r => ({
     zone: String(r[1]), code: String(r[2]), status: String(r[3]), fixed: r[4] === 'ja',
-    by: String(r[5]), note: String(r[6]), photo: String(r[7]), lamp: String(r[8]), at: Number(r[10]) || 0
+    by: String(r[5]), note: String(r[6]), photo: String(r[7]), lamp: String(r[8]), opId: String(r[9]),
+    at: Number(r[10]) || 0, type: String(r[11] || '')
   }));
-  const rv = is.getLastRow() > 1 ? is.getRange(2, 1, 1, 3).getValues()[0] : null;
-  const round = rv ? { start: Number(rv[2]) || 0, by: String(rv[1]) } : { start: 0 };
+  const rv = is.getLastRow() > 1 ? is.getRange(2, 1, 1, 7).getValues()[0] : null;
+  const round = rv ? { start: Number(rv[2]) || 0, by: String(rv[1]), type: String(rv[3] || ''),
+    closed: Number(rv[6]) || 0, closedBy: String(rv[5] || '') } : { start: 0 };
   return { ok: true, lamps, log, round };
 }
 
@@ -151,7 +155,7 @@ function apply_(op) {
     if (op.at >= (Number(cur[9]) || 0)) {
       ls.getRange(row, 5, 1, 6).setValues([[op.status, fmt_(op.at), op.by, op.note || '', photo, op.at]]);
     }
-    hs.appendRow([fmt_(op.at), cur[1], cur[2], op.status, op.fixed ? 'ja' : '', op.by, op.note || '', photo, op.lamp, op.opId, op.at]);
+    hs.appendRow([fmt_(op.at), cur[1], cur[2], op.status, op.fixed ? 'ja' : '', op.by, op.note || '', photo, op.lamp, op.opId, op.at, op.type || '']);
     return { id: op.opId, ok: true };
   }
   if (op.t === 'add') {
@@ -177,7 +181,40 @@ function apply_(op) {
     return { id: op.opId, ok: true };
   }
   if (op.t === 'round') {
-    sheet_('Instellingen', []).getRange(2, 1, 1, 3).setValues([[fmt_(op.at), op.by, op.at]]);
+    sheet_('Instellingen', I_HEAD).getRange(2, 1, 1, 7).setValues([[fmt_(op.at), op.by, op.at, op.type || '', '', '', '']]);
+    sheet_('Rondes', R_HEAD).appendRow([fmt_(op.at), op.type || '', op.by, '', '', '', '', '', '', op.at]);
+    return { id: op.opId, ok: true };
+  }
+  if (op.t === 'closeRound') {
+    const is = sheet_('Instellingen', I_HEAD);
+    const cur = is.getLastRow() > 1 ? is.getRange(2, 1, 1, 7).getValues()[0] : null;
+    if (!cur || Number(cur[2]) !== Number(op.start)) return { id: op.opId, ok: true, skipped: 'andere ronde' };
+    is.getRange(2, 5, 1, 3).setValues([[fmt_(op.at), op.by, op.at]]);
+    const rs = sheet_('Rondes', R_HEAD), st = op.stats || {};
+    const vals = [fmt_(op.at), op.by, st.total || 0, st.done || 0, st.green || 0, st.red || 0];
+    const f = rs.getLastRow() > 1 && rs.getRange(2, 10, rs.getLastRow() - 1, 1).createTextFinder(String(op.start)).matchEntireCell(true).findNext();
+    if (f) rs.getRange(f.getRow(), 4, 1, 6).setValues([vals]);
+    else rs.appendRow([fmt_(op.start), cur[3], cur[1]].concat(vals, [op.start]));
+    return { id: op.opId, ok: true };
+  }
+  if (op.t === 'undo') {
+    const undo = new Set((op.ops || []).map(String));
+    const n = hs.getLastRow() - 1;
+    if (n < 1) return { id: op.opId, ok: true };
+    const hv = hs.getRange(2, 1, n, H_HEAD.length).getValues();
+    const lampsHit = new Set(), del = [];
+    hv.forEach((r, i) => { if (undo.has(String(r[9]))) { del.push(i + 2); lampsHit.add(String(r[8])); } });
+    if (!del.length) return { id: op.opId, ok: true };
+    lampsHit.forEach(id => {
+      const row = rowOf(id);
+      if (!row) return;
+      let last = null;
+      hv.forEach(r => { if (String(r[8]) === id && !undo.has(String(r[9])) && (!last || Number(r[10]) >= Number(last[10]))) last = r; });
+      ls.getRange(row, 5, 1, 6).setValues([last
+        ? [String(last[3]), fmt_(last[10]), String(last[5]), String(last[6]), String(last[7]), Number(last[10])]
+        : ['', '', '', '', '', 0]]);
+    });
+    del.sort((a, b) => b - a).forEach(r => hs.deleteRow(r));
     return { id: op.opId, ok: true };
   }
   return { id: op.opId, ok: false, error: 'onbekende actie' };

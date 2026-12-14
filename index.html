@@ -57,7 +57,9 @@ main{padding:16px 0 60px}
 .chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:8px}
 .chips button{flex:none;min-height:38px;border-radius:19px;font-size:14px}
 .chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.zone{font:700 13px Inter;color:var(--mute);margin:18px 0 6px}
+.zone{font:700 13px Inter;color:var(--mute);margin:18px 0 6px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.zone button{min-height:36px;font-size:13px;border-color:var(--green);color:var(--green)}
+#toast{display:flex;align-items:center;gap:12px}#toast button{min-height:36px;background:#2b3136;border-color:#4a535a;color:#fff;font-size:14px}
 .lamp{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--line);border-radius:12px;padding:10px 10px 10px 14px;margin-bottom:8px}
 .lamp.g{border-left-color:var(--green)}.lamp.r{border-left-color:var(--red)}
 .lamp .code{font:800 19px "Inter Tight",Inter}
@@ -125,7 +127,7 @@ textarea{min-height:110px}
    <div><span class="num" id="ng" style="color:#2fc56a">–</span><small>groen</small></div>
    <div><span class="num" id="nr" style="color:#ff5a4f">–</span><small>rood</small></div>
   </div>
-  <div id="rnd"><span id="sync"><i></i><span id="synct">Laden…</span></span><span id="rndt"></span><button id="newRound">Nieuwe ronde starten</button></div>
+  <div id="rnd"><span id="sync"><i></i><span id="synct">Laden…</span></span><span id="rndt"></span><button id="closeRound" class="hide">Ronde afsluiten</button><button id="newRound">Nieuwe ronde starten</button></div>
  </div>
 </header>
 <nav><div class="wrap" role="tablist">
@@ -159,6 +161,7 @@ textarea{min-height:110px}
     <button class="primary">Toevoegen</button>
    </form>
    <datalist id="zl"></datalist>
+   <datalist id="tl"><option value="Maandelijkse functietest"><option value="Jaarlijkse autonomietest"><option value="Controle na herstelling"></datalist>
    <p class="hint">Elke zone heeft zijn eigen nummering. Het volgende vrije nummer wordt voorgesteld.</p>
   </div>
   <div class="card">
@@ -223,15 +226,25 @@ function rebuild(){
 function applyLocal(o){
  if(o.t==='status'){const l=lamps.find(x=>x.id===o.lamp);if(!l)return;
   if(o.at>=(l.at||0))Object.assign(l,{status:o.status,at:o.at,by:o.by,note:o.note||'',photo:o.photo?'p:'+o.opId:'',pending:true});
-  log.unshift({lamp:o.lamp,code:l.code,zone:l.zone,status:o.status,fixed:o.fixed,by:o.by,note:o.note||'',photo:o.photo?'p:'+o.opId:'',at:o.at,pending:true});
+  log.unshift({lamp:o.lamp,code:l.code,zone:l.zone,status:o.status,fixed:o.fixed,by:o.by,note:o.note||'',photo:o.photo?'p:'+o.opId:'',at:o.at,type:o.type||'',opId:o.opId,pending:true});
   if(o.photo)photoCache['p:'+o.opId]='data:image/jpeg;base64,'+o.photo}
  if(o.t==='add'&&!lamps.find(x=>x.id===o.lamp))lamps.push({id:o.lamp,zone:o.zone,code:o.code,place:o.place||'',status:'',at:0,by:'',note:'',photo:'',pending:true});
  if(o.t==='del')lamps=lamps.filter(x=>x.id!==o.lamp);
- if(o.t==='round')round={start:o.at,by:o.by};
+ if(o.t==='round')round={start:o.at,by:o.by,type:o.type||''};
+ if(o.t==='closeRound'&&round.start===o.start)Object.assign(round,{closed:o.at,closedBy:o.by});
+ if(o.t==='undo'){const u=new Set(o.ops),hit=new Set(log.filter(e=>u.has(e.opId)).map(e=>e.lamp));log=log.filter(e=>!u.has(e.opId));
+  for(const id of hit){const l=lamps.find(x=>x.id===id);if(!l)continue;const last=log.filter(e=>e.lamp===id).sort((a,b)=>b.at-a.at)[0];
+   Object.assign(l,last?{status:last.status,at:last.at,by:last.by,note:last.note,photo:last.photo}:{status:'',at:0,by:'',note:'',photo:''})}}
  if(o.t==='renameZone'){for(const l of lamps)if(l.zone===o.from)l.zone=o.to;log=log.map(e=>e.zone===o.from?{...e,zone:o.to}:e);if(zone===o.from)zone=o.to}
 }
 let seq=Date.now();
-async function queue(op){op.opId=uid();op.seq=seq++;outbox.push(op);await idbPut(op);applyLocal(op);render();flush()}
+async function queue(op,noFlush){op.opId=uid();op.seq=seq++;outbox.push(op);await idbPut(op);applyLocal(op);if(!noFlush){render();flush()}return op.opId}
+async function undo(ids){
+ const pend=outbox.filter(o=>ids.includes(o.opId)).map(o=>o.opId),sent=ids.filter(i=>!pend.includes(i));
+ for(const id of pend){await idbDel(id)}outbox=outbox.filter(o=>!pend.includes(o.opId));
+ if(sent.length)await queue({t:'undo',ops:sent},true);
+ rebuild();flush();toast('Ongedaan gemaakt');
+}
 
 /* ---------- sync with Google Sheet ---------- */
 async function api(method,body,params=''){
@@ -251,12 +264,12 @@ async function pull(){
 async function flush(){
  if(syncing||!auth||!API)return;syncing=true;setSync();
  try{
-  outbox=await idbAll();
-  for(const op of outbox.slice()){
-   const {seq:_,...send}=op;
-   const j=await api('POST',{ops:[send]});
+  for(const o of await idbAll())if(!outbox.some(x=>x.opId===o.opId))outbox.push(o);outbox.sort((a,b)=>a.seq-b.seq);
+  while(outbox.length){
+   const batch=[];for(const op of outbox){if(op.photo&&batch.length)break;batch.push(op);if(op.photo||batch.length>=25)break}
+   const j=await api('POST',{ops:batch.map(({seq,...o})=>o)});
    if(!j.ok)throw new Error(j.error||'fout');
-   await idbDel(op.opId);outbox=outbox.filter(o=>o.opId!==op.opId);
+   const done=new Set(batch.map(o=>o.opId));for(const id of done)await idbDel(id);outbox=outbox.filter(o=>!done.has(o.opId));
   }
   await pull();online=true;
  }catch(e){online=false}
@@ -284,10 +297,13 @@ $('#lf').addEventListener('submit',async e=>{
 $('#who').addEventListener('click',()=>openDlg('Afmelden?',`Aangemeld als ${who()}. ${outbox.length?'Let op: er zijn nog '+outbox.length+' controles niet verstuurd. Die blijven bewaard.':''}`,{body:false,ok:'Afmelden'},async()=>{$('#lname').value=who();logout()}));
 
 /* ---------- ui ---------- */
-function toast(t){const e=$('#toast');e.textContent=t;e.classList.remove('hide');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.add('hide'),2600)}
+function toast(t,ids){const e=$('#toast');e.textContent=t;
+ if(ids&&ids.length){const b=document.createElement('button');b.textContent='Ongedaan maken';b.addEventListener('click',()=>{e.classList.add('hide');undo(ids)});e.appendChild(b)}
+ e.classList.remove('hide');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.add('hide'),ids?7000:2600)}
 document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{tab=b.dataset.t;document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-selected',x===b));render()}));
 
-const inRound=l=>l.at&&l.at>=(round.start||0);
+const inRound=l=>l.at&&l.at>=(round.start||0)&&(!round.closed||l.at<=round.closed);
+const roundOpen=()=>round.start&&!round.closed;
 const cmp=(a,b)=>String(a||'').localeCompare(String(b||''),'nl',{numeric:true});
 const sorted=a=>a.slice().sort((x,y)=>cmp(x.zone,y.zone)||cmp(x.code,y.code));
 function counts(){
@@ -297,7 +313,8 @@ function counts(){
  $('#pctl').textContent=`gecontroleerd deze ronde (${d} van ${tot})`;
  const rg=lamps.filter(l=>inRound(l)&&l.status==='groen').length,rr=lamps.filter(l=>inRound(l)&&l.status==='rood').length;
  $('#bg').style.width=tot?rg/tot*100+'%':0;$('#br').style.width=tot?rr/tot*100+'%':0;
- $('#rndt').textContent=round.start?`· Ronde gestart ${fmt(round.start)}${round.by?' door '+round.by:''}`:'· Nog geen ronde gestart';
+ $('#rndt').textContent=!round.start?'· Nog geen ronde gestart':round.closed?`· ${round.type||'Ronde'} afgesloten ${fmt(round.closed)}${round.closedBy?' door '+round.closedBy:''}`:`· ${round.type||'Ronde'} · gestart ${fmt(round.start)}${round.by?' door '+round.by:''}`;
+ $('#closeRound').classList.toggle('hide',!roundOpen());$('#newRound').textContent=roundOpen()?'Nieuwe ronde':'Nieuwe ronde starten';
  const nd=$('#nd');nd.textContent=r;nd.classList.toggle('hide',!r);
 }
 const ph=p=>p?`<button class="ph" data-ph="${esc(p)}" aria-label="Foto bekijken"><img class="ph" style="margin:0" alt="" data-src="${esc(p)}"></button>`:'';
@@ -320,7 +337,8 @@ function render(){
   const q=$('#q').value.toLowerCase(),todo=$('#show').value==='todo';
   const lsx=sorted(lamps).filter(l=>(!zone||l.zone===zone)&&(!q||(l.code+' '+(l.place||'')).toLowerCase().includes(q))&&(!todo||!inRound(l)));
   let h='',cz=null;
-  for(const l of lsx){if(l.zone!==cz){cz=l.zone;h+=`<div class="zone">${esc(cz)}</div>`}h+=lampHTML(l)}
+  for(const l of lsx){if(l.zone!==cz){cz=l.zone;const rest=lamps.filter(x=>x.zone===cz&&!inRound(x)&&x.status!=='rood').length;
+   h+=`<div class="zone"><span>${esc(cz)}</span>${rest&&roundOpen()?`<button data-allg="${esc(cz)}">Rest op groen (${rest})</button>`:''}</div>`}h+=lampHTML(l)}
   $('#list').innerHTML=h||`<div class="empty">${lamps.length?(todo?'Alles in deze selectie is gecontroleerd.':'Geen lampen gevonden.'):'Nog geen lampen. Voeg ze toe bij <b>Lampen</b>.'}</div>`;
  }
  if(tab==='defect'){
@@ -329,7 +347,7 @@ function render(){
  if(tab==='hist'){
   const q=$('#hq').value.toLowerCase();
   const hs=log.filter(e=>!q||[e.code,e.zone,e.by,e.note].join(' ').toLowerCase().includes(q));
-  $('#hlist').innerHTML=hs.map(e=>`<div class="hrow"><span class="dot" style="background:${e.status==='groen'?'var(--green)':'var(--red)'}"></span><div><b>${esc(e.code)}</b> <span style="color:var(--mute);font-size:13px">${esc(e.zone)}</span>${e.pending?' <span class="pend">● niet verstuurd</span>':''}<div style="font-size:14px">${e.status==='groen'?'Groen':'Rood'}${e.fixed?' (hersteld)':''} · ${fmt(e.at)} · ${esc(e.by)}</div>${e.note?`<div style="font-size:14px;color:var(--mute)">${esc(e.note)}</div>`:''}${ph(e.photo)}</div></div>`).join('')||'<div class="empty">Nog geen controles.</div>';
+  $('#hlist').innerHTML=hs.map(e=>`<div class="hrow"><span class="dot" style="background:${e.status==='groen'?'var(--green)':'var(--red)'}"></span><div><b>${esc(e.code)}</b> <span style="color:var(--mute);font-size:13px">${esc(e.zone)}</span>${e.pending?' <span class="pend">● niet verstuurd</span>':''}<div style="font-size:14px">${e.status==='groen'?'Groen':'Rood'}${e.fixed?' (hersteld)':''} · ${fmt(e.at)} · ${esc(e.by)}${e.type?' · '+esc(e.type):''}</div>${e.note?`<div style="font-size:14px;color:var(--mute)">${esc(e.note)}</div>`:''}${ph(e.photo)}</div></div>`).join('')||'<div class="empty">Nog geen controles.</div>';
  }
  if(tab==='beheer'){
   $('#zlist').innerHTML=zs.map(z=>`<div class="hrow" style="grid-template-columns:minmax(0,1fr) auto;align-items:center"><div><b>${esc(z)}</b> <span style="color:var(--mute);font-size:13px">${lamps.filter(l=>l.zone===z).length} lampen</span></div><button data-ren="${esc(z)}">Hernoem</button></div>`).join('')||'<p class="hint">Nog geen zones.</p>';
@@ -356,7 +374,7 @@ $('#aZ').addEventListener('change',()=>{const z=$('#aZ').value.trim();if(z)$('#a
 /* dialog */
 let file=null;
 function openDlg(title,sub,{body=true,ok='Opslaan',img=null,input=null}={},cb){
- const di=$('#dI');di.classList.toggle('hide',input==null);di.value=input??'';
+ const di=$('#dI');di.classList.toggle('hide',input==null);di.value=input??'';if(input==null||title.indexOf('ronde')<0)di.removeAttribute('list');
  $('#dT').textContent=title;$('#dS').textContent=sub||'';$('#dBody').classList.toggle('hide',!body);
  $('#dN').value='';$('#dF').value='';file=null;$('#prev').classList.add('hide');
  const bi=$('#big');bi.classList.toggle('hide',!img);if(img)bi.src=img;
@@ -388,9 +406,14 @@ document.addEventListener('click',async e=>{
  if(t.dataset.z!==undefined&&t.closest('#zones')){zone=t.dataset.z;render();return}
  const find=id=>lamps.find(l=>l.id===id);
  if(t.dataset.ph){const u=await getPhoto(t.dataset.ph).catch(()=>null);if(u)openDlg('Foto','',{body:false,img:u});else toast('Foto niet beschikbaar offline');return}
- if(t.dataset.g){const l=find(t.dataset.g);await queue({t:'status',lamp:l.id,status:'groen',note:'',photo:null,by:who(),at:Date.now(),fixed:false});toast(label(l)+' groen')}
- if(t.dataset.r){const l=find(t.dataset.r);openDlg(label(l)+' rood',l.place,{},async(n,f)=>{await queue({t:'status',lamp:l.id,status:'rood',note:n,photo:await toB64(f),by:who(),at:Date.now(),fixed:false});toast(label(l)+' rood gemeld')})}
- if(t.dataset.fix){const l=find(t.dataset.fix);openDlg(label(l)+' hersteld',l.place,{},async(n,f)=>{await queue({t:'status',lamp:l.id,status:'groen',note:n||'Hersteld',photo:await toB64(f),by:who(),at:Date.now(),fixed:true});toast(label(l)+' hersteld')})}
+ if((t.dataset.g||t.dataset.r||t.dataset.allg)&&!roundOpen()){newRoundDlg(round.start?'De vorige ronde is afgesloten. Start een nieuwe ronde om verder te controleren.':'Start eerst een ronde en kies de soort test.');return}
+ const st=(l,status,note,photo,fixed)=>queue({t:'status',lamp:l.id,status,note:note||'',photo:photo||null,by:who(),at:Date.now(),fixed:!!fixed,type:round.type||''});
+ if(t.dataset.g){const l=find(t.dataset.g);const id=await st(l,'groen');toast(label(l)+' groen',[id])}
+ if(t.dataset.r){const l=find(t.dataset.r);openDlg(label(l)+' rood',l.place,{},async(n,f)=>{const id=await st(l,'rood',n,await toB64(f));toast(label(l)+' rood gemeld',[id])})}
+ if(t.dataset.fix){const l=find(t.dataset.fix);openDlg(label(l)+' hersteld',l.place,{},async(n,f)=>{const id=await st(l,'groen',n||'Hersteld',await toB64(f),true);toast(label(l)+' hersteld',[id])})}
+ if(t.dataset.allg){const z=t.dataset.allg,rest=sorted(lamps.filter(x=>x.zone===z&&!inRound(x)&&x.status!=='rood'));
+  openDlg(`${rest.length} lampen op groen?`,`Alle lampen in "${z}" die deze ronde nog niet gecontroleerd zijn: ${rest.map(x=>x.code).join(', ')}. Lampen die nog op rood staan, blijven staan: die controleer je apart.`,{body:false,ok:'Alles op groen'},async()=>{
+   const ids=[];for(const l of rest)ids.push(await st(l,'groen',null,null,false).then(x=>x));render();flush();toast(`${rest.length} lampen in ${z} op groen`,ids)})}
  if(t.dataset.ren){const z=t.dataset.ren;openDlg('Zone hernoemen',`${lamps.filter(l=>l.zone===z).length} lampen in "${z}". De nieuwe naam komt ook in de historiek en de Google Sheet.`,{body:false,ok:'Hernoemen',input:z},async(n,f,to)=>{
   if(!to||to===z)return;
   if(lamps.some(l=>l.zone.toLowerCase()===to.toLowerCase()&&l.zone!==z)){toast('Die zone bestaat al');return false}
@@ -398,7 +421,22 @@ document.addEventListener('click',async e=>{
  if(t.dataset.del){const l=find(t.dataset.del);openDlg(label(l)+' verwijderen?','De lamp verdwijnt uit de lijst. De historiek blijft bewaard in de Google Sheet.',{body:false,ok:'Verwijderen'},async()=>{await queue({t:'del',lamp:l.id});toast(label(l)+' verwijderd')})}
 });
 
-$('#newRound').addEventListener('click',()=>openDlg('Nieuwe ronde starten?','Alle lampen staan dan opnieuw op "nog te doen". De laatste status en historiek blijven behouden.',{body:false,ok:'Start ronde'},async()=>{await queue({t:'round',by:who(),at:Date.now()});toast('Nieuwe ronde gestart')}));
+function newRoundDlg(msg){
+ $('#dI').setAttribute('list','tl');
+ openDlg('Nieuwe ronde starten',(msg?msg+' ':'')+'Kies of typ de soort test. Alle lampen staan dan opnieuw op "nog te doen"; de historiek blijft bewaard.'+(roundOpen()?' De huidige ronde is nog niet afgesloten.':''),{body:false,ok:'Start ronde',input:round.type||'Maandelijkse functietest'},async(n,f,type)=>{
+  if(!type){toast('Kies een soort test');return false}
+  let at=Date.now();
+  if(!round.start){const d0=new Date();d0.setHours(0,0,0,0);const today=lamps.filter(l=>l.at>=d0.getTime()).map(l=>l.at);if(today.length)at=Math.min(...today)}
+  await queue({t:'round',by:who(),at,type});toast(type+' gestart')});
+}
+$('#newRound').addEventListener('click',()=>newRoundDlg());
+$('#closeRound').addEventListener('click',()=>{
+ const tot=lamps.length,done=lamps.filter(inRound),todo=tot-done.length;
+ openDlg('Ronde afsluiten?',`${round.type||'Ronde'}: ${done.length} van ${tot} lampen gecontroleerd${todo?`, ${todo} nog niet`:''}. Groen: ${done.filter(l=>l.status==='groen').length}, rood: ${done.filter(l=>l.status==='rood').length}. Daarna wordt meteen het PDF-rapport gemaakt.`,{body:false,ok:'Afsluiten + rapport'},async()=>{
+  await queue({t:'closeRound',start:round.start,by:who(),at:Date.now(),stats:{total:tot,done:done.length,green:done.filter(l=>l.status==='groen').length,red:done.filter(l=>l.status==='rood').length}});
+  setTimeout(()=>pdfFlow(),50);
+ });
+});
 
 async function addLamps(rows){
  const k=(c,z)=>(z+'|'+c).toLowerCase(),have=new Set(lamps.map(l=>k(l.code,l.zone)));let n=0,skip=0;
@@ -440,7 +478,9 @@ async function makePDF(){
  const bw=(W-2*M-9)/4;
  boxes.forEach(([lab,val,c],i)=>{const x=M+i*(bw+3);d.setFillColor(238,241,243);d.rect(x,y,bw,22,'F');d.setTextColor(...c);d.setFont('helvetica','bold');d.setFontSize(22);d.text(val,x+4,y+11);mute();d.setFont('helvetica','normal');d.setFontSize(9);d.text(lab,x+4,y+18)});
  y+=28;mute();d.setFontSize(9.5);
- d.text(`${dn} van ${tot} lampen gecontroleerd sinds de start van de ronde${round.start?' ('+fmt(round.start)+(round.by?', '+round.by:'')+')':''}.`,M,y);y+=11;
+ if(round.start){ink();d.setFont('helvetica','bold');d.setFontSize(11);d.text(`${round.type||'Ronde'}`,M,y);d.setFont('helvetica','normal');mute();d.setFontSize(9.5);
+  d.text(`Gestart ${fmt(round.start)}${round.by?' door '+round.by:''}${round.closed?'  |  afgesloten '+fmt(round.closed)+(round.closedBy?' door '+round.closedBy:''):'  |  nog niet afgesloten'}`,M,y+5);y+=10}
+ d.text(`${dn} van ${tot} lampen gecontroleerd in deze ronde.`,M,y);y+=11;
  // defecten
  const reds=sorted(lamps.filter(l=>l.status==='rood'));
  h2(`Defecten (${reds.length})`);
@@ -485,8 +525,8 @@ async function makePDF(){
  for(let i=1;i<=n;i++){d.setPage(i);mute();d.setFont('helvetica','normal');d.setFontSize(8);d.text(`${TITLE}  |  ${fmt(now)}`,M,H-8);d.text(`Pagina ${i} van ${n}`,W-M,H-8,{align:'right'})}
  return new File([d.output('blob')],`Noodverlichting Danone ${today()}.pdf`,{type:'application/pdf'});
 }
-document.querySelectorAll('.pdfB').forEach(b=>b.addEventListener('click',async()=>{
- b.disabled=true;const o=b.textContent;b.textContent='PDF maken…';
+async function pdfFlow(b){
+ const o=b&&b.textContent;if(b){b.disabled=true;b.textContent='PDF maken…'}else toast('PDF-rapport maken…');
  try{
   const f=await makePDF();window.__lastPDF=f;
   const canShare=navigator.canShare&&navigator.canShare({files:[f]});
@@ -495,8 +535,9 @@ document.querySelectorAll('.pdfB').forEach(b=>b.addEventListener('click',async()
    else{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}
   });
  }catch(e){toast('PDF maken mislukt: '+(e.message||e))}
- b.disabled=false;b.textContent=o;
-}));
+ if(b){b.disabled=false;b.textContent=o}
+}
+document.querySelectorAll('.pdfB').forEach(b=>b.addEventListener('click',()=>pdfFlow(b)));
 
 /* start */
 (async()=>{
